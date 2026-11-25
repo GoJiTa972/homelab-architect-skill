@@ -1,6 +1,6 @@
-# Homelab Architect & Ops Engine Skill (`homelab-architect`)
+﻿# Homelab Architect & Ops Engine Skill (`homelab-architect`)
 
-An open-source, cross-agent **Homelab Architect & Ops Engine** skill for **Google Antigravity**, **Claude Code**, **Gemini CLI**, **Codex**, **OpenCode**, and **Cursor** — with an optional **Cloud Companion Bridge** for **Google Gemini Web Gems**, **Claude Projects**, and **ChatGPT Projects**.
+An open-source, cross-agent **Homelab Architect & Ops Engine** skill for **Google Antigravity**, **Claude Code**, **Gemini CLI**, **Codex**, **OpenCode**, and **Cursor** â€” with an optional **Cloud Companion Bridge** for **Google Gemini Web Gems**, **Claude Projects**, and **ChatGPT Projects**.
 
 Built from real-world homelab operations, `homelab-architect` turns your AI coding agent into a stateful, zero-fluff **Senior Systems Architect & Disaster Recovery Lead** that remembers your exact hardware topology, storage pools, router/VPN split-tunneling, media/container stacks, and backup I/O schedules across sessions.
 
@@ -8,9 +8,11 @@ Built from real-world homelab operations, `homelab-architect` turns your AI codi
 
 ## Key Features
 
-- **Phase 0 Onboarding & Auto-Discovery Wizard**:
-  - Includes a **100% read-only, pure-stdlib Python 3 discovery CLI** ([`scripts/discover_homelab.py`](scripts/discover_homelab.py)) that works on **Windows, Linux, and macOS** with **zero external `pip` dependencies**.
-  - Automatically inventories CPU/GPU/RAM/commit bounds, physical disks & storage pools (**StableBit DrivePool CoveFS, ZFS, MergerFS, Btrfs, mdadm**), running **Docker Compose** stacks, native media/backup services (`Jellyfin`, `Plex`, `*Arr`, `BiglyBT`, `qBittorrent`, `Kopia`, `ShadowProtect`, `Restic`, `Borg`), and LAN neighbors (using `nmap` if installed, or automatically falling back to native `arp -a` / `ip neigh` / `Get-NetNeighbor`, `~/.ssh/config`, and a bounded ping sweep).
+- **Phase 0 Onboarding & Auto-Discovery Wizard (Local Server OR Laptop-to-NAS)**:
+  - Works whether your agent runs **directly on your homelab server** (`local_host`), **on a laptop managing a remote NAS/Proxmox/Linux box over the LAN** (`remote_nas_or_servers`), or a **hybrid of both** (`hybrid`).
+  - Includes a **100% read-only, pure-stdlib Python 3 discovery CLI** ([`scripts/discover_homelab.py`](scripts/discover_homelab.py)) that runs on **Windows, Linux, and macOS** with **zero external `pip` dependencies**.
+  - **Local Discovery**: Inventories CPU/GPU/RAM/commit bounds, physical disks & storage pools (**StableBit DrivePool CoveFS, ZFS, MergerFS, Btrfs, mdadm**), mounted **SMB/NFS NAS shares**, running **Docker Compose** stacks, and native media/backup services (`Jellyfin`, `Plex`, `*Arr`, `BiglyBT`, `qBittorrent`, `Kopia`, `ShadowProtect`, `Restic`, `Borg`).
+  - **Remote NAS / Server Discovery (`remote` subcommand)**: Probes LAN neighbors or specified NAS IPs across 30+ homelab TCP ports (`Synology DSM`, `Proxmox`, `QNAP`, `Plex`, `Jellyfin`, `*Arr`, `Seerr`, `Portainer`, `Home Assistant`, `Immich`, `SMB/NFS`) without needing `nmap` or SSHâ€”and if you have SSH access (`--ssh-targets user@nas`), pulls a 100% read-only remote inventory (`uname`, `df -hT`, `zpool`/`mdstat`, `docker ps`) with zero software installed on the NAS!
 - **Pluggable "Source of Truth" Document Backend**:
   - **Local Markdown Mode (`local_markdown`)**: Stores `MASTER_STATE.md`, `HOMELAB_AGENT_SYNC.md`, and `SOP.md` locally (ideal for Claude Code, Obsidian vaults, Git repos, or Nextcloud/Syncthing/Drive desktop folders).
   - **Google Docs Cloud Mode (`google_docs`)**: Uses the `gdocs` / `gdrive` skills so a local CLI agent and a cloud **Gemini Web Gem** read and write to the exact same live Google Docs in real time.
@@ -28,17 +30,17 @@ Built from real-world homelab operations, `homelab-architect` turns your AI codi
 
 ```text
 homelab-architect-skill/
-├── SKILL.md                           # Main agent skill definition (Antigravity, Claude Code, Gemini CLI, Codex)
-├── scripts/
-│   └── discover_homelab.py            # Cross-platform (Win/Linux/macOS) read-only discovery CLI (pure Python stdlib)
-├── templates/
-│   ├── config.example.json            # Template for ~/.homelab-architect/config.json
-│   ├── MASTER_STATE_TEMPLATE.md       # 10-section Master State Document (v1.0.0) skeleton
-│   ├── AGENT_SYNC_TEMPLATE.md         # Rolling Cross-Agent Sync Log skeleton
-│   ├── SOP_TEMPLATE.md                # Homelab Architecture Protocol & Change Management V5 SOP
-│   └── CLOUD_COMPANION_PROMPT.md      # System prompt for Gemini Web Gem / Claude Project / ChatGPT Project
-├── LICENSE                            # MIT License
-└── README.md
+â”œâ”€â”€ SKILL.md                           # Main agent skill definition (Antigravity, Claude Code, Gemini CLI, Codex)
+â”œâ”€â”€ scripts/
+â”‚   â””â”€â”€ discover_homelab.py            # Cross-platform (Win/Linux/macOS) read-only discovery CLI (pure Python stdlib)
+â”œâ”€â”€ templates/
+â”‚   â”œâ”€â”€ config.example.json            # Template for ~/.homelab-architect/config.json
+â”‚   â”œâ”€â”€ MASTER_STATE_TEMPLATE.md       # 10-section Master State Document (v1.0.0) skeleton
+â”‚   â”œâ”€â”€ AGENT_SYNC_TEMPLATE.md         # Rolling Cross-Agent Sync Log skeleton
+â”‚   â”œâ”€â”€ SOP_TEMPLATE.md                # Homelab Architecture Protocol & Change Management V5 SOP
+â”‚   â””â”€â”€ CLOUD_COMPANION_PROMPT.md      # System prompt for Gemini Web Gem / Claude Project / ChatGPT Project
+â”œâ”€â”€ LICENSE                            # MIT License
+â””â”€â”€ README.md
 ```
 
 ---
@@ -50,22 +52,22 @@ Clone this repository into your agent's global or workspace skills folder:
 ### 1. Google Antigravity (AGY)
 ```bash
 # Global install (available across all workspaces)
-git clone https://github.com/<your-username>/homelab-architect-skill.git ~/.gemini/config/skills/homelab-architect
+git clone https://github.com/GoJiTa972/homelab-architect-skill.git ~/.gemini/config/skills/homelab-architect
 ```
 
 ### 2. Claude Code
 ```bash
 # Global install
-git clone https://github.com/<your-username>/homelab-architect-skill.git ~/.claude/skills/homelab-architect
+git clone https://github.com/GoJiTa972/homelab-architect-skill.git ~/.claude/skills/homelab-architect
 ```
 
 ### 3. Gemini CLI / Codex / OpenCode
 ```bash
 # Gemini CLI
-git clone https://github.com/<your-username>/homelab-architect-skill.git ~/.gemini/skills/homelab-architect
+git clone https://github.com/GoJiTa972/homelab-architect-skill.git ~/.gemini/skills/homelab-architect
 
 # Codex
-git clone https://github.com/<your-username>/homelab-architect-skill.git ~/.agents/skills/homelab-architect
+git clone https://github.com/GoJiTa972/homelab-architect-skill.git ~/.agents/skills/homelab-architect
 ```
 
 ---
@@ -94,6 +96,9 @@ python3 scripts/discover_homelab.py host --output ~/.homelab-architect/host.json
 python3 scripts/discover_homelab.py storage --output ~/.homelab-architect/storage.json
 python3 scripts/discover_homelab.py services --output ~/.homelab-architect/services.json
 python3 scripts/discover_homelab.py network --max-hosts 64 --output ~/.homelab-architect/network.json
+
+# Laptop-to-NAS remote discovery (agentless TCP service port probe + optional read-only SSH inventory)
+python3 scripts/discover_homelab.py remote --max-hosts 16 --hosts 192.168.1.50 --ssh-targets admin@192.168.1.50 --output ~/.homelab-architect/remote.json
 ```
 
 ---

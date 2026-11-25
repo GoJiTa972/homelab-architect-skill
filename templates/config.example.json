@@ -1,5 +1,15 @@
 {
   "version": "1.0.0",
+  "topology_mode": "hybrid",
+  "topology_comment": "Supported modes: 'local_host' (this PC is the server), 'remote_nas_or_servers' (this PC is a laptop/workstation managing remote NAS/servers), or 'hybrid'",
+  "remote_nodes": [
+    {
+      "name": "primary-nas",
+      "host": "192.168.1.50",
+      "role": "Synology / TrueNAS / Unraid / Proxmox",
+      "ssh_target": "admin@192.168.1.50"
+    }
+  ],
   "backend": {
     "type": "local_markdown",
     "comment": "Supported types: 'google_docs', 'local_markdown', or 'custom_mcp'",

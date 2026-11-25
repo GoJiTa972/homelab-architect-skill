@@ -6,11 +6,13 @@ across Windows, Linux, and macOS with zero pip dependencies.
 
 Subcommands:
   - host      : Inspect CPU, GPU, physical RAM, virtual memory/pagefile/swap, power plan, and .wslconfig
-  - storage   : Inspect physical disks, logical volumes/mounts, storage pools (DrivePool/ZFS/MergerFS/Btrfs/mdadm), and junctions
+  - storage   : Inspect physical disks, logical volumes/mounts, storage pools (DrivePool/ZFS/MergerFS/Btrfs/mdadm), junctions, and mounted SMB/NFS NAS shares
   - services  : Inspect running Docker containers, Compose projects, and native homelab/media/backup processes & services
   - network   : Inspect local NIC IPs (detecting Dual-IP split tunneling), gateways, ~/.ssh/config hosts, and LAN neighbors
                 (uses `nmap -sn` if installed; otherwise falls back to native `arp -a` / `ip neigh` / `Get-NetNeighbor` + ping sweep)
-  - full      : Execute all four discovery modules and write a consolidated JSON report
+  - remote    : Discover services & storage on remote NAS/servers from a laptop/workstation (agentless TCP service port probing
+                for Synology/TrueNAS/Unraid/Proxmox/*Arr/Plex/Jellyfin/HomeAssistant + optional read-only SSH inventory)
+  - full      : Execute all discovery modules and write a consolidated JSON report
 """
 
 import argparse
@@ -250,6 +252,15 @@ def discover_storage() -> Dict[str, Any]:
             juncs = [juncs]
         storage["profile_junctions"] = juncs or []
 
+        # Check mounted SMB / network NAS shares (critical when running from a laptop)
+        ps_smb = r"""
+        Get-SmbMapping | Select-Object LocalPath, RemotePath, Status
+        """
+        smb = run_powershell_json(ps_smb)
+        if isinstance(smb, dict):
+            smb = [smb]
+        storage["mounted_network_shares"] = smb or []
+
     else:
         # Linux / macOS
         lsblk = run_cmd(["lsblk", "-J", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL,TRAN"])
@@ -265,6 +276,14 @@ def discover_storage() -> Dict[str, Any]:
             for line in df["stdout"].splitlines():
                 if any(p in line for p in ("fuse.mergerfs", "zfs", "btrfs", "md")):
                     storage["pools_detected"].append(line)
+
+        # Detect mounted SMB / NFS / AFP network shares on Linux or macOS laptops
+        mount_res = run_cmd(["mount"])
+        if mount_res["ok"]:
+            storage["mounted_network_shares"] = [
+                line for line in mount_res["stdout"].splitlines()
+                if any(fs in line.lower() for fs in ("cifs", "smb", "smbfs", "nfs", "afp", "//"))
+            ]
 
         zpool = run_cmd(["zpool", "list"])
         if zpool["ok"] and zpool["stdout"]:
@@ -478,6 +497,195 @@ def discover_network(max_hosts: int, subnet_override: Optional[str] = None) -> D
     return net
 
 
+# Known homelab, NAS, virtualization, media, and download service ports for agentless probing
+HOMELAB_PORT_MAP: Dict[int, str] = {
+    22: "SSH",
+    80: "HTTP / Web UI / Reverse Proxy",
+    443: "HTTPS / Web UI / Reverse Proxy",
+    445: "SMB / CIFS NAS Share",
+    2049: "NFS NAS Share",
+    2283: "Immich Photo Server",
+    3000: "Grafana / Gitea / AdGuard Home",
+    32400: "Plex Media Server",
+    5000: "Synology DSM (HTTP) / UPnP",
+    5001: "Synology DSM (HTTPS)",
+    5055: "Seerr / Overseerr / Jellyseerr",
+    6767: "Bazarr (Subtitles)",
+    7878: "Radarr (Movies)",
+    8006: "Proxmox VE Web UI",
+    8080: "QNAP QTS / qBittorrent / SABnzbd / Web UI",
+    8083: "Calibre-Web / Calibre-Web-Automated",
+    8084: "Shelfmark / CWA Book Downloader",
+    8085: "qBittorrent / Custom Web UI",
+    8096: "Jellyfin / Emby Media Server (HTTP)",
+    8123: "Home Assistant",
+    8191: "FlareSolverr",
+    8192: "FlareSolverr (Mapped)",
+    8384: "Syncthing",
+    8686: "Lidarr (Music)",
+    8989: "Sonarr (TV / Anime)",
+    9000: "Portainer (HTTP) / MinIO",
+    9090: "Cockpit / Prometheus / Sabnzbd",
+    9091: "Transmission / BiglyBT RPC Web UI",
+    9443: "Portainer (HTTPS)",
+    9696: "Prowlarr (Indexers)",
+    11011: "Cleanuparr",
+    37996: "Custom Router SSH (Asuswrt-Merlin)",
+}
+
+
+def probe_host_port(host: str, port: int, timeout: float = 0.45) -> Optional[Dict[str, Any]]:
+    """Fast TCP connect check against a single (host, port) pair."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return {"port": port, "service_hint": HOMELAB_PORT_MAP.get(port, "Unknown Service")}
+    except Exception:
+        return None
+
+
+def probe_remote_host_ports(host: str, ports: Optional[List[int]] = None) -> List[Dict[str, Any]]:
+    """Concurrently probe a remote NAS/server IP or hostname for open homelab service ports."""
+    target_ports = ports or sorted(HOMELAB_PORT_MAP.keys())
+    open_services: List[Dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
+        futures = {pool.submit(probe_host_port, host, p): p for p in target_ports}
+        for fut in concurrent.futures.as_completed(futures):
+            res = fut.result()
+            if res is not None:
+                open_services.append(res)
+    return sorted(open_services, key=lambda x: x["port"])
+
+
+def inspect_remote_ssh_node(ssh_target: str) -> Dict[str, Any]:
+    """
+    Execute a 100% read-only POSIX one-liner over non-interactive SSH (`BatchMode=yes`)
+    against a remote NAS (Synology/TrueNAS/Unraid), Proxmox node, Linux server, or router.
+    Requires no Python installation on the remote device.
+    """
+    remote_cmd = (
+        "echo '===UNAME==='; uname -a 2>/dev/null; "
+        "echo '===UPTIME==='; uptime 2>/dev/null; "
+        "echo '===OS_RELEASE==='; cat /etc/os-release 2>/dev/null | head -n 8; "
+        "echo '===DF==='; df -hT 2>/dev/null || df -h 2>/dev/null; "
+        "echo '===POOLS==='; zpool list 2>/dev/null; cat /proc/mdstat 2>/dev/null; "
+        "echo '===DOCKER==='; docker ps --format '{{.Names}}|{{.Image}}|{{.Status}}|{{.Ports}}' 2>/dev/null"
+    )
+    res = run_cmd(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new", ssh_target, remote_cmd],
+        timeout=20,
+    )
+    if not res["ok"] and not res["stdout"]:
+        return {
+            "ssh_target": ssh_target,
+            "reachable_via_ssh": False,
+            "error": res["stderr"] or "SSH connection failed or requires interactive password/key approval.",
+        }
+
+    sections: Dict[str, List[str]] = {}
+    current_sec = "GENERAL"
+    for line in res["stdout"].splitlines():
+        if line.startswith("===") and line.endswith("==="):
+            current_sec = line.strip("=")
+            sections[current_sec] = []
+        else:
+            sections.setdefault(current_sec, []).append(line)
+
+    containers = []
+    for cline in sections.get("DOCKER", []):
+        parts = cline.split("|")
+        if len(parts) >= 3:
+            containers.append({
+                "name": parts[0],
+                "image": parts[1],
+                "status": parts[2],
+                "ports": parts[3] if len(parts) > 3 else "",
+            })
+
+    return {
+        "ssh_target": ssh_target,
+        "reachable_via_ssh": True,
+        "uname": " ".join(sections.get("UNAME", [])).strip(),
+        "uptime": " ".join(sections.get("UPTIME", [])).strip(),
+        "os_release": sections.get("OS_RELEASE", []),
+        "filesystems_df": sections.get("DF", []),
+        "raid_or_zfs_pools": [l for l in sections.get("POOLS", []) if l.strip()],
+        "docker_containers": containers,
+    }
+
+
+def extract_candidate_ips_from_neighbors(neighbors: List[str], max_scan_hosts: int = 16) -> List[str]:
+    """Extract unique unicast IPv4 addresses from ARP/nmap neighbor lines."""
+    seen: List[str] = []
+    for line in neighbors:
+        for m in re.findall(r"\b((?:192\.168|10|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+)\b", line):
+            if not m.endswith(".255") and m not in seen:
+                seen.append(m)
+                if len(seen) >= max_scan_hosts:
+                    return seen
+    return seen
+
+
+def discover_remote(
+    target_hosts: Optional[List[str]] = None,
+    ssh_targets: Optional[List[str]] = None,
+    auto_scan_lan_neighbors: bool = True,
+    max_lan_hosts: int = 16,
+) -> Dict[str, Any]:
+    """
+    Discover remote NAS/server nodes and services from a client laptop or workstation.
+    1. Probes target IPs (or auto-discovered LAN neighbors / mounted NAS share hosts / SSH config hosts)
+       for common homelab & NAS web UI / SMB / NFS / *Arr / Plex / Jellyfin / Docker ports.
+    2. Optionally performs agentless read-only SSH inventory on specified `--ssh-target` hosts.
+    """
+    remote_report: Dict[str, Any] = {
+        "probed_hosts": [],
+        "ssh_inventories": [],
+        "errors": [],
+    }
+
+    candidates: List[str] = []
+    for h in (target_hosts or []):
+        for item in h.split(","):
+            clean = item.strip()
+            if clean and clean not in candidates:
+                candidates.append(clean)
+
+    # Also pull hostnames/IPs from ~/.ssh/config
+    for sc in parse_ssh_config():
+        hname = sc.get("hostname") or sc.get("alias")
+        if hname and hname not in candidates and not any(c in hname for c in ("*", "github.com", "gitlab.com")):
+            candidates.append(hname)
+
+    # If auto_scan_lan_neighbors is enabled and few explicit targets were given, pull from ARP table
+    if auto_scan_lan_neighbors and len(candidates) < max_lan_hosts:
+        arp_res = run_cmd(["arp", "-a"])
+        if arp_res["ok"]:
+            for ip_addr in extract_candidate_ips_from_neighbors(arp_res["stdout"].splitlines(), max_scan_hosts=max_lan_hosts):
+                if ip_addr not in candidates:
+                    candidates.append(ip_addr)
+
+    for host in candidates[:max_lan_hosts]:
+        open_ports = probe_remote_host_ports(host)
+        if open_ports:
+            remote_report["probed_hosts"].append({
+                "host": host,
+                "open_homelab_ports": open_ports,
+            })
+
+    # Optional read-only SSH inspection
+    ssh_list: List[str] = []
+    for st in (ssh_targets or []):
+        for item in st.split(","):
+            clean = item.strip()
+            if clean and clean not in ssh_list:
+                ssh_list.append(clean)
+
+    for st in ssh_list:
+        remote_report["ssh_inventories"].append(inspect_remote_ssh_node(st))
+
+    return remote_report
+
+
 def write_output(data: Dict[str, Any], output_path: str) -> None:
     """Write formatted JSON report to disk and print a concise status message to stdout."""
     out_file = Path(output_path).expanduser().resolve()
@@ -508,9 +716,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_net.add_argument("--subnet", default=None, help="Optional IPv4 CIDR subnet override (e.g. 192.168.1.0/24)")
     p_net.add_argument("--output", required=True, help="Output JSON file path")
 
-    p_full = sub.add_parser("full", help="Run host, storage, services, and network discovery in one pass")
+    p_rem = sub.add_parser("remote", help="Discover services & storage on remote NAS/servers from a laptop (TCP port probe + optional read-only SSH)")
+    p_rem.add_argument("--hosts", nargs="*", default=[], help="Optional comma- or space-separated remote NAS/server IPs or hostnames to probe")
+    p_rem.add_argument("--ssh-targets", nargs="*", default=[], help="Optional SSH targets (e.g. root@nas, alias from ~/.ssh/config) for read-only SSH inventory")
+    p_rem.add_argument("--max-hosts", type=int, required=True, help="Maximum LAN neighbors to port-probe for NAS/homelab services (e.g. 16)")
+    p_rem.add_argument("--output", required=True, help="Output JSON file path")
+
+    p_full = sub.add_parser("full", help="Run host, storage, services, network, and remote NAS discovery in one pass")
     p_full.add_argument("--max-hosts", type=int, required=True, help="Maximum LAN host IPs to probe during ping/ARP fallback (e.g. 64)")
     p_full.add_argument("--subnet", default=None, help="Optional IPv4 CIDR subnet override (e.g. 192.168.1.0/24)")
+    p_full.add_argument("--remote-hosts", nargs="*", default=[], help="Optional remote NAS/server IPs or hostnames to port-probe")
+    p_full.add_argument("--ssh-targets", nargs="*", default=[], help="Optional remote SSH targets for read-only SSH inventory")
     p_full.add_argument("--output", required=True, help="Output JSON file path")
 
     return parser
@@ -534,14 +750,32 @@ def main() -> int:
                 "module": "network",
                 "network": discover_network(max_hosts=args.max_hosts, subnet_override=args.subnet),
             }
+        elif args.subcommand == "remote":
+            payload = {
+                "timestamp": now_iso,
+                "module": "remote",
+                "remote": discover_remote(
+                    target_hosts=args.hosts,
+                    ssh_targets=args.ssh_targets,
+                    auto_scan_lan_neighbors=True,
+                    max_lan_hosts=args.max_hosts,
+                ),
+            }
         elif args.subcommand == "full":
+            net_data = discover_network(max_hosts=args.max_hosts, subnet_override=args.subnet)
             payload = {
                 "timestamp": now_iso,
                 "module": "full",
                 "host": discover_host(),
                 "storage": discover_storage(),
                 "services": discover_services(),
-                "network": discover_network(max_hosts=args.max_hosts, subnet_override=args.subnet),
+                "network": net_data,
+                "remote": discover_remote(
+                    target_hosts=args.remote_hosts,
+                    ssh_targets=args.ssh_targets,
+                    auto_scan_lan_neighbors=True,
+                    max_lan_hosts=min(args.max_hosts, 16),
+                ),
             }
         else:
             parser.print_help()

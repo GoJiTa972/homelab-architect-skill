@@ -36,20 +36,26 @@ Every time this skill activates, check if the user's runtime configuration file 
 ### If `~/.homelab-architect/config.json` Does NOT Exist (First Run / Setup Phase)
 Do **not** guess the user's architecture. Launch the **3-Step Onboarding Wizard**:
 
-#### Step 1: Select the "Source of Truth" Document Backend
-Ask the user where they want their **Master State Document** and **Agent Sync Log** to live:
-1. **Local Markdown Mode (`local_markdown`)** *(Works everywhere — Claude Code, Antigravity, Codex, Obsidian, Git)*:
-   - Default paths: `~/.homelab-architect/MASTER_STATE.md`, `~/.homelab-architect/HOMELAB_AGENT_SYNC.md`, and `~/.homelab-architect/SOP.md` (or any custom folder the user chooses, such as a cloud-synced folder).
-2. **Google Docs Cloud Mode (`google_docs`)** *(Recommended if `gdocs` / `gdrive` skills are installed and the user wants seamless local + Gemini Web Gem sync)*:
-   - Offer to either **create new Google Docs automatically** from `templates/MASTER_STATE_TEMPLATE.md` and `templates/AGENT_SYNC_TEMPLATE.md` or bind to existing Google Doc IDs provided by the user.
-3. **Custom Wiki / MCP Mode (`custom_mcp`)**:
-   - Bind to a Notion page, Outline doc, GitHub repo file, or MCP resource URI.
+#### Step 1: Select Topology Mode & "Source of Truth" Document Backend
+First, ask the user two quick questions:
+1. **Topology Mode (`local_host` vs. `remote_nas_or_servers` vs. `hybrid`)**:
+   - *"Is this machine your main homelab server (`local_host`), or is this a laptop/workstation managing remote NAS/server nodes like Synology, TrueNAS, Unraid, Proxmox, or Linux servers over the LAN (`remote_nas_or_servers` / `hybrid`)?"*
+2. **Document Backend Selection**:
+   Ask where they want their **Master State Document** and **Agent Sync Log** to live:
+   - **Local Markdown Mode (`local_markdown`)** *(Works everywhere — Claude Code, Antigravity, Codex, Obsidian, Git)*:
+     - Default paths: `~/.homelab-architect/MASTER_STATE.md`, `~/.homelab-architect/HOMELAB_AGENT_SYNC.md`, and `~/.homelab-architect/SOP.md` (or any custom folder the user chooses, such as a cloud-synced folder).
+   - **Google Docs Cloud Mode (`google_docs`)** *(Recommended if `gdocs` / `gdrive` skills are installed and the user wants seamless local + Gemini Web Gem sync)*:
+     - Offer to either **create new Google Docs automatically** from `templates/MASTER_STATE_TEMPLATE.md` and `templates/AGENT_SYNC_TEMPLATE.md` or bind to existing Google Doc IDs provided by the user.
+   - **Custom Wiki / MCP Mode (`custom_mcp`)**:
+     - Bind to a Notion page, Outline doc, GitHub repo file, or MCP resource URI.
 
 #### Step 2: Automated Read-Only Discovery vs. Guided Interview
 Offer the user two ways to populate their initial `MASTER STATE DOCUMENT (v1.0.0)`:
 - **Option A — Automated Read-Only Discovery (Recommended)**:
-  - Run the bundled pure-stdlib discovery CLI (`scripts/discover_homelab.py`) to inspect the host, storage pools, services/containers, and local network (using `nmap` if installed, or automatically falling back to native `arp -a` / `ip neigh` / `Get-NetNeighbor`, `~/.ssh/config`, and a bounded subnet ping sweep).
-  - Present the discovered findings clearly and ask the user to confirm or fill in any external devices (routers, NAS/DAS units, streaming clients, offsite backups).
+  - Run the bundled pure-stdlib discovery CLI (`scripts/discover_homelab.py`):
+    - If the user is on the **homelab server itself (`local_host` / `hybrid`)**, inspect the host hardware, storage pools, local containers/services, and LAN neighbors.
+    - If the user is on a **client laptop/workstation (`remote_nas_or_servers` / `hybrid`)**, inspect mounted SMB/NFS shares, scan discovered LAN neighbors (or user-supplied NAS/server IPs) across common homelab service ports (`Synology DSM 5000/5001`, `Proxmox 8006`, `QNAP 8080`, `Plex 32400`, `Jellyfin 8096`, `*Arr 7878/8989/8686/9696/6767`, `Seerr 5055`, `Portainer 9000/9443`, `Home Assistant 8123`, `Immich 2283`, `qBittorrent/Transmission 8080/9091`), and—if the user has SSH access to their NAS/server—pass `--ssh-targets <user@nas_or_alias>` to pull a 100% read-only remote inventory (`uname`, `df -hT`, `zpool`/`mdstat`, `docker ps`) without needing Python installed on the NAS!
+  - Present the discovered findings clearly and ask the user to confirm or fill in any remaining external devices.
 - **Option B — Interactive Guided Interview**:
   - Walk the user through 4 concise questions covering:
     1. **Compute & Storage Topology** (Host specs, OS, physical drives, DrivePool / MergerFS / ZFS / Unraid / RAID pools, NVMe staging tiers).
@@ -101,6 +107,13 @@ When running discovery or diagnostics, invoke `scripts/discover_homelab.py` (loc
    python3 scripts/discover_homelab.py network --max-hosts 64 --output ~/.homelab-architect/network_report.json
    ```
    Collects local NIC IPv4/IPv6 addresses (flagging multi-IP / split-tunnel interfaces), default gateways, `~/.ssh/config` host definitions, and active LAN neighbors (using `nmap -sn` if installed, or automatically falling back to native `arp -a` / `ip neigh` / `Get-NetNeighbor` + a bounded ping sweep).
+
+6. **Remote NAS / Server Discovery from a Laptop (`remote`)**:
+   ```bash
+   # Agentless TCP service port probing across LAN neighbors or specific NAS IPs + optional read-only SSH inventory
+   python3 scripts/discover_homelab.py remote --max-hosts 16 --hosts 192.168.1.50 --ssh-targets admin@192.168.1.50 --output ~/.homelab-architect/remote_report.json
+   ```
+   Designed for users running their AI agent on a laptop while their services live on a remote NAS (Synology, TrueNAS, Unraid), Proxmox node, or Linux server. Probes 30+ standard homelab TCP ports (no `nmap` or SSH required) and optionally runs a read-only POSIX one-liner over `ssh -o BatchMode=yes` to inventory remote filesystems, ZFS/mdadm RAID pools, and remote Docker containers.
 
 ---
 
