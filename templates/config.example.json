@@ -1,0 +1,28 @@
+{
+  "version": "1.0.0",
+  "backend": {
+    "type": "local_markdown",
+    "comment": "Supported types: 'google_docs', 'local_markdown', or 'custom_mcp'",
+    "google_docs": {
+      "folder_id": "YOUR_GOOGLE_DRIVE_FOLDER_ID",
+      "master_doc_id": "YOUR_MASTER_STATE_GOOGLE_DOC_ID",
+      "sync_doc_id": "YOUR_HOMELAB_AGENT_SYNC_GOOGLE_DOC_ID",
+      "sop_doc_id": "OPTIONAL_SOP_GOOGLE_DOC_ID"
+    },
+    "local_markdown": {
+      "master_doc_path": "~/.homelab-architect/MASTER_STATE.md",
+      "sync_doc_path": "~/.homelab-architect/HOMELAB_AGENT_SYNC.md",
+      "sop_doc_path": "~/.homelab-architect/SOP.md"
+    },
+    "custom_mcp": {
+      "provider": "notion | outline | bookstack | github | gdrive_mcp",
+      "master_resource_uri": "URI_OR_PAGE_ID_FOR_MASTER_STATE",
+      "sync_resource_uri": "URI_OR_PAGE_ID_FOR_AGENT_SYNC"
+    }
+  },
+  "preferences": {
+    "installer_staging_dir": "",
+    "require_approval_before_master_doc_mutation": true,
+    "enable_cross_agent_sync": true
+  }
+}

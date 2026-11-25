@@ -1,0 +1,15 @@
+# User-specific runtime config and outputs (never commit personal homelab data)
+config.json
+.homelab-architect/
+discovery_output*.json
+*_report.json
+*.local.md
+.env
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.DS_Store
+Thumbs.db
