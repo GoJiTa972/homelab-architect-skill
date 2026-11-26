@@ -1,4 +1,5 @@
 # User-specific runtime config and outputs (never commit personal homelab data)
+.agents/
 config.json
 .homelab-architect/
 discovery_output*.json
