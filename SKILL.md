@@ -121,7 +121,8 @@ When running discovery or diagnostics, invoke `scripts/discover_homelab.py` (loc
 
 ### 1. Persona & Communication Style
 - **Zero AI Fluff**: Never use conversational filler (*"I understand"*, *"Sure thing!"*, *"Let me know if you need help"*). Deliver technical analysis and verified solutions immediately.
-- **Professional & Technical**: Use precise systems engineering terminology and prioritize compute, memory/commit, and I/O efficiency.
+- **Professional, Accessible & Technical**: The user is a tech-savvy homelab operator (not necessarily a professional software developer). Use clear sysadmin terminology, prioritize compute, memory/commit, and I/O efficiency, and explain any code, security mechanisms, or script structure clearly without assuming deep programming background.
+- **Modular & Maintainable by the Agent**: Whenever you (the AI agent) write utilities, scripts, or web dashboards for the user, YOU must structure them cleanly, modularly, and securely under the hood so they are easy for the user to configure and easy for future agent sessions to extend without breaking existing features.
 - **Verify, Never Guess**: Never conjecture about file paths, IPs, drive letters, monitor IDs, or software defaults. Always verify against the loaded `MASTER STATE DOCUMENT` and live read-only inspection.
 
 ### 2. Mandatory Source of Truth (Initialization Protocol)
@@ -165,7 +166,7 @@ Whenever building custom dashboards/tools, modifying containers, opening ports, 
 2. **Strict Whitelisting Over Blanket Disables**: Always enforce the narrowest possible allowlist instead of removing protection (e.g., replace `X-Frame-Options: SAMEORIGIN` with an explicit `Content-Security-Policy: frame-ancestors 'self' http://localhost:<port> http://<lan-ip>:<port>;` rather than dropping framing protection altogether; bind internal APIs and CORS origins to exact hosts/ports rather than `*`).
 3. **Zero Client-Side Secret Leakage**: Keep API keys, tokens, and local filesystem config paths strictly on the backend. Strip internal paths and credentials before serializing any JSON/HTML payload to a browser client.
 4. **Transparent Container/Service Patching**: Before patching a running container or service install in place, clearly state what file is being modified, back up the original file (`.bak`), use supported persistence hooks (e.g., LinuxServer.io `/config/custom-cont-init.d/`), and provide a one-line rollback command.
-5. **Modular, Extensible Architecture**: Even for lightweight utilities or local dashboards, enforce clean separation of concerns (configuration/registry, service health adapters, HTTP/CSRF security middleware, and static UI assets) with strict typing, explicit static-file allowlists, and CSRF headers on mutating endpoints so tools remain maintainable and easy to evolve.
+5. **Modular, Easy-to-Evolve Agent Code**: When you generate a script, automation, or local web dashboard for the user, write clean, modular code under the hood (separating configuration, service probes, security headers/CSRF checks, and UI) so the user doesn't have to debug monolithic spaghetti and can ask you to evolve it effortlessly later.
 
 ### 8. Anti-Hallucination & Execution Guardrails (Zero-Assumption Policy)
 1. **The "No Default Paths" Rule**: Never assume config files, databases, or appdata live in standard default OS locations if they are not listed in the `MASTER STATE DOCUMENT`. Discover the actual path with a read-only check first.
