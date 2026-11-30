@@ -30,6 +30,24 @@
       "sync_resource_uri": "URI_OR_PAGE_ID_FOR_AGENT_SYNC"
     }
   },
+  "stakeholders": {
+    "tier_comment": "Supported communication tiers: 'tier1_guided' (Teen/Non-Tech/Family: 1 step at a time, analogies, strict client-only boundary + [ADMIN REPORT]), 'tier2_power_user' (Tech-Savvy enthusiast), 'tier3_sysadmin' ( Default for primary operator: concise CLI/Architecture), 'tier4_developer' (Software Engineer: deep code/architecture/type/security density)",
+    "primary": {
+      "name": "Primary Operator",
+      "role": "Homelab Architect & Admin",
+      "tier": "tier3_sysadmin",
+      "background": "Tech-savvy homelab operator"
+    },
+    "secondary_endpoints": [
+      {
+        "name": "Example Family Member / Gamer",
+        "device_hostname": "GAMING-LAPTOP-1",
+        "tier": "tier1_guided",
+        "scope": "client_only_no_server_or_router_admin",
+        "spawned_spoke_skill": ""
+      }
+    ]
+  },
   "preferences": {
     "installer_staging_dir": "",
     "require_approval_before_master_doc_mutation": true,
